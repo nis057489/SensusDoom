@@ -83,7 +83,7 @@ public:
   QQuickView *const view;
 
   DoomShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
-    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), last() {}
+    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), last(), mpLast(-2) {}
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override
@@ -224,6 +224,28 @@ private:
   /* fifty times a second: a new picture of the game is reason to draw the window again */
   void onBeat()
   {
+    /* drive the pre-game multiplayer menu (game.c lobby) -> QML properties */
+    {
+      int st = mp_get_state();
+      if (st != mpLast) {
+        mpLast = st;
+        QObject *root = reinterpret_cast<QObject *>(view->rootObject());
+        if (root) {
+          root->setProperty("mpState", QVariant(st));
+          if (st == 2) {                               /* server list ready: join the names with newlines */
+            wchar_t buf[1024];
+            int p = 0, n = mp_get_count(), i, j;
+            for (i = 0; i < n && p < 1000; i++) {
+              const char *nm = mp_get_name(i);
+              for (j = 0; nm[j] && p < 1000; j++) buf[p++] = (wchar_t)(unsigned char)nm[j];
+              if (p < 1023) buf[p++] = L'\n';
+            }
+            buf[p] = 0;
+            root->setProperty("mpServers", QVariant(QString::fromWCharArray((const ushort_t *)buf, p)));
+          }
+        }
+      }
+    }
     if (plat_has_failed && !told) {
       told = true;
       screen_place(0, 0, 0, 0);
@@ -269,6 +291,7 @@ private:
   bool told, asked;
   int described;                                       /* the tile: 0 to be given, 1 name and picture, 2 empty */
   SystemUI_LayoutInfo last;
+  int mpLast;                                          /* last multiplayer-lobby state pushed to the QML */
 };
 
 static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void **a)

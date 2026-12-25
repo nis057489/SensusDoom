@@ -12,21 +12,37 @@ too.
 
 ## How a role is chosen
 
-At start-up the app looks for a USB stick (the folder the unit shows as
-`\UH<number>`) and reads the first line of **`doomdm.txt`** on it. That line is
-appended to DOOM's command line. No file / no stick => ordinary single player,
-so the normal tile is unaffected when you are not deliberately setting up a
-match.
+There are two ways; the stick wins if both are present.
 
-Sample files are in `deathmatch/`:
+### 1. In-game menu (default, from 0.3.0)
+
+With no stick config, opening DOOM shows a menu: **Single Player / Host
+Deathmatch / Join Deathmatch** (`src/game.c` `mp_lobby`, drawn by
+`qml/main.qml` + `qml/MpButton.qml`, bridged in `src/shell.cpp`).
+
+- **Host** starts an in-process server and waits for one other car.
+- **Join** broadcasts a LAN query (Chocolate Doom's `net_query`), lists the
+  DOOM cars it finds, and connects to the one you tap — no IP typing.
+- **Single Player** is the normal game.
+
+So the flow is: on one car tap **Host**; on the other tap **Join** and pick the
+host from the list. Both cars must be on the same LAN with no client isolation.
+
+### 2. USB stick override (deterministic, for bring-up)
+
+At start-up the app also looks for a USB stick (the folder the unit shows as
+`\UH<number>`) and reads the first line of **`doomdm.txt`** on it. If present,
+that line is appended to DOOM's command line and the menu is skipped. No file /
+no stick => the menu. Samples in `deathmatch/`:
 
 - Host car  (`doomdm.host.txt`): `-server -deathmatch -nodes 2`
 - Join car  (`doomdm.join.txt`): `-connect HOST_IP -deathmatch`
 
 The host runs an in-process server *and* plays. `-nodes 2` makes the host
 auto-start the match once the second car has joined (see the headless
-`engine/net_gui.c`). Default UDP port is 2342; add `-port N` on both ends to
-change it.
+`engine/net_gui.c`). Default UDP port is 2342; add `-port N` on all ends to
+change it. Discovery needs `SO_BROADCAST` (added to `ihu/ws2.spec`) and the
+firewall opened for UDP (`src/firewall.c`).
 
 ## Procedure
 

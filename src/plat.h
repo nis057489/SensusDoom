@@ -11,7 +11,12 @@ extern "C" {
 enum { GAME_HIDDEN, GAME_TILE, GAME_FULL };          /* where the app is; only in full screen can it be played */
 void game_run(const char *wad);                      /* the thread's work; does not return */
 void game_place(int place);                          /* GAME_...; any thread */
-void game_key(int key, int down);                    /* a doomkeys.h key; the GUI thread only */
+void game_key(int key, int down);                    /* a doomkeys.h key, or a multiplayer-menu code >= 1000; GUI thread */
+
+/* multiplayer lobby (game.c), read by the GUI thread to drive the pre-game menu */
+int mp_get_state(void);                              /* -1 inactive, 0 menu, 1 searching, 2 server list, 3 done */
+int mp_get_count(void);                              /* servers found while searching */
+const char *mp_get_name(int i);                      /* display text for server i */
 const unsigned *game_picture(int *fresh);            /* 320 x 200 x 0x00RRGGBB; the drawing thread only; 0 before the first */
 extern volatile unsigned game_pictures;              /* how many have been drawn */
 extern volatile int game_halted;                     /* no sound now */

@@ -59,6 +59,9 @@ struct wince_hostent {
 #define IPPROTO_UDP      17
 #define INADDR_ANY       0UL
 #define INADDR_NONE      0xffffffffUL
+#define INADDR_BROADCAST 0xffffffffUL
+#define SOL_SOCKET       0xffff
+#define SO_BROADCAST     0x0020
 #define FIONBIO          0x8004667EL
 #define WSAEWOULDBLOCK   10035
 #define INVALID_SOCKET   ((wsocket_t)~0u)
@@ -211,6 +214,12 @@ static void NET_WinCE_SetNonBlocking(wsocket_t s)
     ioctlsocket(s, FIONBIO, &on);
 }
 
+static void NET_WinCE_EnableBroadcast(wsocket_t s)
+{
+    int on = 1;   // needed to sendto 255.255.255.255 (LAN server discovery)
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *) &on, sizeof on);
+}
+
 static boolean NET_WinCE_InitClient(void)
 {
     if (initted)
@@ -223,6 +232,7 @@ static boolean NET_WinCE_InitClient(void)
         I_Error("NET_WinCE_InitClient: Unable to open a socket!");
 
     NET_WinCE_SetNonBlocking(udpsocket);
+    NET_WinCE_EnableBroadcast(udpsocket);
     initted = true;
     return true;
 }
@@ -249,19 +259,29 @@ static boolean NET_WinCE_InitServer(void)
         I_Error("NET_WinCE_InitServer: Unable to bind to port %i", port);
 
     NET_WinCE_SetNonBlocking(udpsocket);
+    NET_WinCE_EnableBroadcast(udpsocket);
     initted = true;
     return true;
 }
 
 static void NET_WinCE_SendPacket(net_addr_t *addr, net_packet_t *packet)
 {
+    struct sockaddr_in bcast;
     struct sockaddr_in *sa;
 
-    // Broadcast (LAN discovery) is not supported on this transport.
     if (addr == &net_broadcast_addr)
-        return;
-
-    sa = (struct sockaddr_in *) addr->handle;
+    {
+        // LAN server discovery: send to 255.255.255.255 on the game port.
+        memset(&bcast, 0, sizeof bcast);
+        bcast.sin_family = AF_INET;
+        bcast.sin_port = net_htons((unsigned short) port);
+        bcast.sin_addr.s_addr = INADDR_BROADCAST;
+        sa = &bcast;
+    }
+    else
+    {
+        sa = (struct sockaddr_in *) addr->handle;
+    }
 
     if (sendto(udpsocket, (const char *) packet->data, (int) packet->len, 0,
                sa, sizeof *sa) < 0)
