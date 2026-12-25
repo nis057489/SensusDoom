@@ -24,6 +24,7 @@ int fprintf(FILE *f, const char *fmt, ...);
 int vfprintf(FILE *f, const char *fmt, va_list ap);
 int snprintf(char *out, size_t n, const char *fmt, ...);
 int vsnprintf(char *out, size_t n, const char *fmt, va_list ap);
+int vprintf(const char *fmt, va_list ap);
 int sscanf(const char *s, const char *fmt, ...);
 int fscanf(FILE *f, const char *fmt, ...);
 int puts(const char *s);

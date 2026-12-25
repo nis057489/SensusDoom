@@ -27,6 +27,8 @@ void M_SaveDefaults(void);
 void M_SaveDefaultsAlternate(char *main, char *extra);
 void M_SetConfigDir(char *dir);
 void M_BindVariable(char *name, void *variable);
+void M_BindIntVariable(char *name, int *location);
+void M_BindStringVariable(char *name, char **location);
 boolean M_SetVariable(char *name, char *value);
 int M_GetIntVariable(char *name);
 const char *M_GetStrVariable(char *name);

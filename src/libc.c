@@ -388,6 +388,11 @@ int printf(const char *fmt, ...)
   va_end(ap);
   return r;
 }
+
+int vprintf(const char *fmt, va_list ap)
+{
+  return vfprintf(&out_file, fmt, ap);
+}
 int putchar(int c) { char x = (char)c; fwrite(&x, 1, 1, &out_file); return c; }
 int puts(const char *s) { return printf("%s\n", s); }
 

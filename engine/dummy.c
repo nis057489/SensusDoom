@@ -11,6 +11,7 @@
  *---------------------------------------------------------------------*/
 
 #include "doomtype.h"
+#include "doomfeatures.h"
 
 /*---------------------------------------------------------------------*
  *  local definitions                                                  *
@@ -24,9 +25,12 @@
  *  public data                                                        *
  *---------------------------------------------------------------------*/
 
+#ifndef FEATURE_MULTIPLAYER
+// With multiplayer enabled these live in net_client.c instead.
 boolean net_client_connected = false;
 
 boolean drone = false;
+#endif
 
 /*---------------------------------------------------------------------*
  *  private data                                                       *

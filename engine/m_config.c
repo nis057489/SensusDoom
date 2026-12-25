@@ -1971,6 +1971,27 @@ void M_BindVariable(char *name, void *location)
     variable->bound = true;
 }
 
+// Typed bind helpers used by the Chocolate Doom net code. Unlike
+// M_BindVariable they tolerate a name that is not in this (trimmed) build's
+// defaults table: the variable simply stays unbound and keeps its code
+// default (e.g. net_player_name -> "Player"), instead of aborting.
+void M_BindIntVariable(char *name, int *location)
+{
+    default_t *variable = SearchCollection(&doom_defaults, name);
+    if (variable == NULL)
+        variable = SearchCollection(&extra_defaults, name);
+    if (variable != NULL)
+    {
+        variable->location = location;
+        variable->bound = true;
+    }
+}
+
+void M_BindStringVariable(char *name, char **location)
+{
+    M_BindIntVariable(name, (int *) location);
+}
+
 // Set the value of a particular variable; an API function for other
 // parts of the program to assign values to config variables by name.
 

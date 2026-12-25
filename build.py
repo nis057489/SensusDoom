@@ -51,6 +51,7 @@ def program(wad_name):
     os.makedirs(os.path.join(out, "engine"), exist_ok=True)
     tc = toolchain.Ihu(SDK, out)
     tc.imports("coredll", [os.path.join(SDK, "spec", "coredll.spec"), os.path.join(HERE, "ihu", "coredll.spec")])
+    tc.imports("ws2", [os.path.join(HERE, "ihu", "ws2.spec")])   # Winsock UDP, for deathmatch netplay (engine/net_wince.c)
     tc.cxx_imports("qt", os.path.join(SRC, "qt.imports"))
     tc.cflags.append("-ffile-prefix-map=%s=." % HERE)      # no path of this PC in the program
     libc = ["-I", os.path.join(HERE, "ihu", "libc")]
@@ -69,7 +70,7 @@ def program(wad_name):
     for f in ("main.cpp", "shell.cpp"):
         jobs.append((tc.cxx + tc.cflags + tc.cxxflags + names + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-4] + ".o")))
     compile_all(jobs)
-    return tc.link(CONF["ViewProcess"], [j[2] for j in jobs], ["coredll", "qt"])
+    return tc.link(CONF["ViewProcess"], [j[2] for j in jobs], ["coredll", "qt", "ws2"])
 
 
 def package(wad):
@@ -100,6 +101,7 @@ def car(wad, letters):
     subprocess.check_call(toolchain.zig("cc") + ["-O2", "-w", "-o", lzss, os.path.join(HERE, "tools", "lzss.c")])
     shutil.rmtree(out, ignore_errors=True)
     subprocess.check_call([sys.executable, os.path.join(HERE, "tools", "deploy-vbf.py"), "pack", pkg, out, "--lzss", lzss,
+                           "--part", "32218469",  # our car's Gracenote part (nbembedded XC40), not the generic default
                            "--sw-version", letters, "--app-version", CONF["VersionName"]])
 
 

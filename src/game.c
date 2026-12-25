@@ -107,11 +107,24 @@ void game_place(int p) { place = p; }
 /* in the small place on the home screen the demos go on, but a game that is being played waits */
 static int halted(void) { return place == GAME_HIDDEN || (place == GAME_TILE && usergame && !demoplayback); }
 
+/* Extra command-line arguments for a deathmatch, read from a USB stick by
+ * main.cpp (e.g. "-server -deathmatch -nodes 2" or "-connect 192.168.1.5
+ * -deathmatch"). Empty for an ordinary single-player launch. */
+extern char g_netcfg[256];
+
 void game_run(const char *wad)
 {
-  static char *argv[] = { "doom", "-iwad", 0, "-mb", "8", 0 };
+  static char *argv[32] = { "doom", "-iwad", 0, "-mb", "8" };
+  int argc = 5, i = 0;
   argv[2] = (char *)wad;
-  doomgeneric_Create(5, argv);
+  /* split g_netcfg on spaces in place, pointing argv at each token */
+  while (g_netcfg[i] && argc < 31) {
+    while (g_netcfg[i] == ' ') g_netcfg[i++] = 0;
+    if (!g_netcfg[i]) break;
+    argv[argc++] = &g_netcfg[i];
+    while (g_netcfg[i] && g_netcfg[i] != ' ') i++;
+  }
+  doomgeneric_Create(argc, argv);
   key_prevweapon = '[';                                /* after the settings file, which knows neither */
   key_nextweapon = ']';
   plat_log("the game is up");
