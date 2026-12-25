@@ -29,6 +29,9 @@ int screen_start(void);                              /* 0: this unit has no usab
 void screen_place(int x, int y, int w, int h);       /* in pixels of the window, from its top left; w = 0: nothing */
 void screen_draw(void);                              /* on Qt's drawing thread, its context current */
 
+/* firewall.c: let Doom's UDP netplay through the unit's packet filter (host + client) */
+int ihu_fw_allow_udp(void);                          /* 0 if UDP is permitted both ways; <0 if it could not */
+
 /* wave.c: the unit's sound output */
 int wave_start(void (*mix)(short *out, int frames)); /* 22050 Hz stereo, on a thread of its own; 0: no sound */
 #define WAVE_RATE 22050

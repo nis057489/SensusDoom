@@ -32,6 +32,7 @@
 #include "net_packet.h"
 #include "net_sdl.h"
 #include "z_zone.h"
+#include "plat.h"   // ihu_fw_allow_udp(): open the unit's packet filter for UDP
 
 // --- minimal Winsock types (the thunks in imports_ws2.h use only builtins) ---
 
@@ -200,6 +201,7 @@ static boolean NET_WinCE_Startup(void)
         I_Error("NET_WinCE: WSAStartup failed");
         return false;
     }
+    ihu_fw_allow_udp();   // the unit filters sockets by default; let UDP through
     return true;
 }
 

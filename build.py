@@ -64,7 +64,7 @@ def program(wad_name):
         jobs.append((tc.cc + engine + ["-w"] + extra, f, os.path.join(out, "engine", os.path.basename(f)[:-2] + ".o")))
     for f in ("game.c", "sound.c"):
         jobs.append((tc.cc + engine + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
-    for f in ("libc.c", "plat.c", "wave.c", "screen.c"):
+    for f in ("libc.c", "plat.c", "wave.c", "screen.c", "firewall.c"):
         jobs.append((tc.cc + tc.cflags + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
     names = ['-DDOOM_VERSION=L"%s"' % CONF["VersionName"], '-DDOOM_WAD="%s"' % wad_name]
     for f in ("main.cpp", "shell.cpp"):
