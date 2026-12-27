@@ -22,5 +22,9 @@
 
 extern net_module_t net_sdl_module;
 
+// Ask a few more of the addresses next to ours for a game (net_wince.c)
+
+void NET_WinCE_QueryNeighbours(void);
+
 #endif /* #ifndef NET_SDL_H */
 

@@ -1929,4 +1929,8 @@ void NET_SV_Shutdown(void)
 
         I_Sleep(1);
     }
+
+    // The program goes on, so stop answering those who look for games
+
+    server_initialized = false;
 }

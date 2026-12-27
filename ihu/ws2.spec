@@ -1,7 +1,5 @@
-# Winsock (WS2.dll) on the IHU, for Doom's UDP netplay (net_wince.c).
-# The unit is known to export the TCP set (see SensusWeather's ws2.spec, car-tested);
-# sendto/recvfrom are standard WS2.dll exports but are first exercised here, so if the
-# app fails to load with an unresolved import, that is the name to check.
+# Winsock (WS2.dll) on the IHU, for engine/net_wince.c. SensusWeather uses most of these on a car;
+# setsockopt, sendto and recvfrom have not been used on one yet. If the app does not start, look there first.
 # Only builtin C types are used so the generated header needs no prelude.
 @dll WS2.dll
 int WSAStartup(unsigned short ver, void *data);

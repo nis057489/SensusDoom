@@ -2,7 +2,7 @@
 
 | Part | By | Licence |
 |---|---|---|
-| `engine/` | id Software; Chocolate Doom (Simon Howard and others); [doomgeneric](https://github.com/ozkl/doomgeneric) (ozkl), commit `e257a09`. Unmodified files. | GPL 2.0, see `LICENSE` |
+| `engine/` | id Software; Chocolate Doom (Simon Howard and others); [doomgeneric](https://github.com/ozkl/doomgeneric) (ozkl), commit `e257a09`. The network code (`net_*`, `aes_prng`) is from Chocolate Doom 2.3.0. `net_wince.c` and `net_gui.c` were written for this app, and `d_loop.c`, `d_net.c`, `net_client.c`, `net_query.c`, `net_server.c`, `m_config.c` and a few others are changed. | GPL 2.0, see `LICENSE` |
 | `wad/doom1.wad` | id Software: the shareware release of Doom 1.9, unmodified | Doom's shareware licence: free to pass on, not to be sold or changed. Not covered by the GPL. |
 | `assets/` | the Doom logo, taken from `wad/doom1.wad` by `tools/make-icons.py` | id Software's, as the WAD; a trademark of its owner |
 | `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU) (X119) | MIT, see `ihu/openihu/LICENSE` |

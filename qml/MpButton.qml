@@ -1,4 +1,4 @@
-// A simple tap button for the multiplayer menu (qml/main.qml).
+// Doom for Sensus - a button of the start menu (main.qml).
 import QtQuick 2.0
 
 Rectangle {

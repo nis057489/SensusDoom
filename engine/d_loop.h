@@ -58,6 +58,10 @@ void NetUpdate (void);
 //  to notify of game exit
 void D_QuitNetGame (void);
 
+// Leave the net game and start counting tics from zero again
+
+void D_ResetNetGame(void);
+
 //? how many ticks to run?
 void TryRunTics (void);
 

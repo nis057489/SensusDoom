@@ -23,7 +23,9 @@
 
 #include "doomtype.h"
 
-extern void NET_WaitForLaunch(void);
+// Returns false if the player gave up or the connection was lost
+
+extern boolean NET_WaitForLaunch(void);
 
 #endif /* #ifndef NET_GUI_H */
 

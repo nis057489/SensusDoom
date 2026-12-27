@@ -957,6 +957,10 @@ boolean NET_CL_Connect(net_addr_t *addr, net_connect_data_t *data)
     net_client_connected = true;
     net_client_received_wait_data = false;
 
+    // This may not be the first game of this run
+
+    client_state = CLIENT_STATE_WAITING_LAUNCH;
+
     // Initialize connection
 
     NET_Conn_InitClient(&client_connection, addr);

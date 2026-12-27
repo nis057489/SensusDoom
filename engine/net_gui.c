@@ -12,7 +12,8 @@
 //     a textscreen "waiting for players" dialog, which this build does not
 //     have.  Here the controller (the -server player) simply auto-launches
 //     the game once the expected number of players have joined; everyone
-//     else waits for the launch message.  Players expected = -nodes <n>,
+//     else waits for the launch message.  The start menu (src/lobby.c) shows
+//     that we are waiting, and can call it off.  Players expected = -nodes <n>,
 //     default 2 (car versus car).
 //
 
@@ -25,8 +26,9 @@
 #include "net_client.h"
 #include "net_server.h"
 #include "net_gui.h"
+#include "plat.h"
 
-void NET_WaitForLaunch(void)
+boolean NET_WaitForLaunch(void)
 {
     int expected_nodes = 2;
     int p;
@@ -45,7 +47,13 @@ void NET_WaitForLaunch(void)
         NET_SV_Run();
 
         if (!net_client_connected)
-            I_Error("Lost connection to server");
+        {
+            lobby_note("The connection was lost.");
+            return false;
+        }
+
+        if (lobby_wait_cancelled())
+            return false;
 
         if (net_client_received_wait_data
          && net_client_wait_data.is_controller)
@@ -59,4 +67,6 @@ void NET_WaitForLaunch(void)
 
         I_Sleep(70);
     }
+
+    return true;
 }

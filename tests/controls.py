@@ -101,6 +101,32 @@ touch().press(1, fire).commit(); got.clear()
 place(layoutState=3)
 keys("leaving full screen lets go of everything", [(FIRE, 0)])
 touch().release(1, fire).commit(); got.clear()
+# the start menu
+full(); place(lobby=1)
+picture("menu", "")
+def button(label):
+    todo = [root]
+    while todo:
+        i = todo.pop()
+        if i.isVisible() and i.property("label") == label:
+            return i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint()
+        todo += i.childItems()
+    sys.exit("no button " + label)
+for label, code in (("SINGLE PLAYER", 1001), ("HOST DEATHMATCH", 1002), ("JOIN DEATHMATCH", 1003)):
+    at = button(label)
+    touch().press(1, at).commit(); touch().release(1, at).commit()
+    keys("a finger on " + label, [(code, 1)])
+touch().press(1, fire).commit(); touch().release(1, fire).commit()
+keys("beside the buttons: nothing for the game", [])
+place(lobby=2, lobbyGames="\nJOIN 192.168.43.17\n\n")
+picture("search", "")
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, button("JOIN 192.168.43.17"))
+keys("a mouse on the game in the second place", [(1101, 1)])
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, button("BACK"))
+keys("and on BACK", [(1004, 1)])
+place(lobby=0)
+touch().press(1, fire).commit(); touch().release(1, fire).commit()
+keys("the menu is gone: FIRE again", [(FIRE, 1), (FIRE, 0)])
 place(problem="W_Init: no WAD", layoutState=4)
 picture("problem", "")
 sys.exit("FAILED: %s" % fails if fails else 0)

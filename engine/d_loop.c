@@ -39,6 +39,7 @@
 #include "net_server.h"
 #include "net_sdl.h"
 #include "net_loop.h"
+#include "plat.h"   // the start menu (src/lobby.c)
 
 // The complete set of data for a particular tic.
 
@@ -83,6 +84,9 @@ static int localplayer;
 // Used for original sync code.
 
 static int      skiptics = 0;
+static int      frameon;
+static int      frameskip[4];
+static int      oldnettics;
 
 // Reduce the bandwidth needed by sampling game input less and transmitting
 // less.  If ticdup is 2, sample half normal, 3 = one third normal, etc.
@@ -307,7 +311,7 @@ void D_StartGameLoop(void)
     lasttime = GetAdjustedTime() / ticdup;
 }
 
-#if ORIGCODE
+#ifdef FEATURE_MULTIPLAYER
 //
 // Block until the game start message is received from the server.
 //
@@ -340,7 +344,7 @@ static void BlockUntilStart(net_gamesettings_t *settings,
 void D_StartNetGame(net_gamesettings_t *settings,
                     netgame_startup_callback_t callback)
 {
-#if ORIGCODE
+#ifdef FEATURE_MULTIPLAYER
     int i;
 
     offsetms = 0;
@@ -459,7 +463,13 @@ boolean D_InitNetGame(net_connect_data_t *connect_data)
 
     // Call D_QuitNetGame on exit:
 
-    I_AtExit(D_QuitNetGame, true);
+    static boolean registered = false;
+
+    if (!registered)
+    {
+        I_AtExit(D_QuitNetGame, true);
+        registered = true;
+    }
 
     player_class = connect_data->player_class;
 
@@ -534,15 +544,23 @@ boolean D_InitNetGame(net_connect_data_t *connect_data)
 
         if (!NET_CL_Connect(addr, connect_data))
         {
-            I_Error("D_InitNetGame: Failed to connect to %s\n",
-                    NET_AddrToString(addr));
+            // The start menu says so, and the player can choose again.
+
+            printf("D_InitNetGame: Failed to connect\n");
+            lobby_note("The other car did not answer.");
+            D_QuitNetGame();
+            return false;
         }
 
         printf("D_InitNetGame: Connected to %s\n", NET_AddrToString(addr));
 
         // Wait for launch message received from server.
 
-        NET_WaitForLaunch();
+        if (!NET_WaitForLaunch())
+        {
+            D_QuitNetGame();
+            return false;
+        }
 
         result = true;
     }
@@ -565,6 +583,25 @@ void D_QuitNetGame (void)
 #endif
 }
 
+//
+// D_ResetNetGame
+// Leaves a net game, if there is one, and puts the tic counters back to
+// where they are when the program starts.  All players of the next game
+// have to count from the same tic.
+//
+
+void D_ResetNetGame(void)
+{
+    D_QuitNetGame();
+
+    gametic = maketic = recvtic = 0;
+    localplayer = 0;
+    skiptics = 0;
+    oldnettics = 0;
+    memset(frameskip, 0, sizeof(frameskip));
+    memset(ticdata, 0, sizeof(ticdata));
+}
+
 static int GetLowTic(void)
 {
     int lowtic;
@@ -583,10 +620,6 @@ static int GetLowTic(void)
 
     return lowtic;
 }
-
-static int frameon;
-static int frameskip[4];
-static int oldnettics;
 
 static void OldNetSync(void)
 {

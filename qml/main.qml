@@ -21,8 +21,10 @@ Item {
     property string problem: ""
     property bool full: layoutState === 4
 
-    property int mpState: -1                       // multiplayer lobby (src/game.c): -1 off, 0 menu, 1 searching, 2 list, 3 done
-    property string mpServers: ""                  // the found servers, one per line
+    property int lobby: 0                         // the start menu (src/lobby.c): 0 off, 1 menu, 2 search, 3 waiting, 4 starting
+    property string lobbyGames: ""                // the games found, one per line; an empty line is a free place
+    property string lobbyNote: ""
+    property bool playing: full && problem === "" && lobby === 0
 
     signal fullScreenAsked()
     signal gameKey(int code, int down)
@@ -44,7 +46,7 @@ Item {
     property var held: ({})                       // the keys that are down now
     property bool running: false
 
-    onFullChanged: refresh(null)
+    onPlayingChanged: refresh(null)
 
     function inside(item, x, y) {
         var p = item.mapFromItem(plane, x, y);
@@ -78,7 +80,7 @@ Item {
     function refresh(gone) {
         var want = {}, onStick = false, k, i, j;
         var all = [t0, t1, t2, t3, t4, single];
-        if (full && problem === "") {
+        if (playing) {
             for (i = 0; i < all.length; i++) {
                 var lifted = !all[i].pressed;
                 for (j = 0; gone && j < gone.length; j++) if (gone[j] === all[i]) lifted = true;
@@ -105,7 +107,7 @@ Item {
             width: parent.width - 60
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: plane.problem === "" ? "Loading Doom" : "Doom has stopped.\n\n" + plane.problem
+            text: plane.problem === "" ? (plane.lobby >= 1 && plane.lobby <= 3 ? "" : "Loading Doom") : "Doom has stopped.\n\n" + plane.problem
             color: "#d8c8b8"; font.pixelSize: 28
         }
     }
@@ -162,55 +164,36 @@ Item {
         Text { anchors.centerIn: parent; text: "Tap to play in full screen"; color: "white"; font.pixelSize: 26; font.bold: true }
     }
 
-    // ---- multiplayer menu, shown before the game starts (src/game.c lobby) ----
+    // ---- the start menu ----
     Rectangle {
-        id: mpMenu
-        z: 100
-        visible: plane.mpState >= 0 && plane.mpState <= 2
+        visible: plane.full && plane.problem === "" && plane.lobby >= 1 && plane.lobby <= 3
         x: plane.safeX; y: plane.safeY; width: plane.safeWidth; height: plane.safeHeight
+        z: 1
         color: "#120c0a"
-        MouseArea { anchors.fill: parent }        // swallow taps on the backdrop
+        MouseArea { anchors.fill: parent }        // a tap beside a button is for nobody
 
         Column {
             anchors.centerIn: parent
             spacing: 20
-            width: Math.min(plane.safeWidth - 80, 560)
+            width: Math.min(parent.width - 80, 560)
 
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "DOOM"; color: "#c0392b"; font.pixelSize: 72; font.bold: true }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "DEATHMATCH"; color: "#9a8a7a"; font.pixelSize: 24; font.letterSpacing: 6 }
-            Item { width: 1; height: 8 }
-
-            Column {                              // choose a mode
-                visible: plane.mpState === 0
-                width: parent.width; spacing: 16
-                MpButton { width: parent.width; label: "SINGLE PLAYER"; onPick: plane.gameKey(1001, 1) }
-                MpButton { width: parent.width; label: "HOST DEATHMATCH"; onPick: plane.gameKey(1002, 1) }
-                MpButton { width: parent.width; label: "JOIN DEATHMATCH"; onPick: plane.gameKey(1003, 1) }
+            Text {
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                visible: text !== ""
+                text: plane.lobby === 2 ? "Looking for games.\nBoth cars have to be on the same Wi-Fi, and the other one has to host."
+                    : plane.lobby === 3 ? "Waiting for the other car.\nThere, choose JOIN DEATHMATCH."
+                    : plane.lobbyNote
+                color: "#d8c8b8"; font.pixelSize: 24
             }
-
-            Text {                                // searching
-                visible: plane.mpState === 1
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Searching the network for games\u2026"
-                color: "#d8c8b8"; font.pixelSize: 26
+            MpButton { visible: plane.lobby === 1; width: parent.width; label: "SINGLE PLAYER"; onPick: plane.gameKey(1001, 1) }
+            MpButton { visible: plane.lobby === 1; width: parent.width; label: "HOST DEATHMATCH"; onPick: plane.gameKey(1002, 1) }
+            MpButton { visible: plane.lobby === 1; width: parent.width; label: "JOIN DEATHMATCH"; onPick: plane.gameKey(1003, 1) }
+            Repeater {
+                model: plane.lobby === 2 ? plane.lobbyGames.split("\n") : []
+                MpButton { visible: modelData !== ""; width: parent.width; label: modelData; onPick: plane.gameKey(1100 + index, 1) }
             }
-
-            Column {                              // the servers found
-                visible: plane.mpState === 2
-                width: parent.width; spacing: 14
-                Text {
-                    visible: plane.mpServers === ""
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "No games found.\nMake sure the other car is hosting, then try again."
-                    color: "#d8c8b8"; font.pixelSize: 24
-                }
-                Repeater {
-                    model: plane.mpServers === "" ? [] : plane.mpServers.split("\n").filter(function (s) { return s.length > 0; })
-                    MpButton { width: parent.width; label: modelData; onPick: plane.gameKey(1100 + index, 1) }
-                }
-                MpButton { width: parent.width; label: "BACK"; onPick: plane.gameKey(1004, 1) }
-            }
+            MpButton { visible: plane.lobby === 2 || plane.lobby === 3; width: parent.width; label: "BACK"; onPick: plane.gameKey(1004, 1) }
         }
     }
 
@@ -237,7 +220,7 @@ Item {
     }
     MultiPointTouchArea {
         anchors.fill: parent
-        enabled: plane.full                       // on the home screen a plain tap is all there is
+        enabled: plane.playing                    // on the home screen and in the start menu a plain tap is all there is
         minimumTouchPoints: 1; maximumTouchPoints: 5
         touchPoints: [TouchPoint { id: t0 }, TouchPoint { id: t1 }, TouchPoint { id: t2 }, TouchPoint { id: t3 }, TouchPoint { id: t4 }]
         onPressed: plane.refresh(null)

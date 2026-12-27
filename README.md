@@ -37,7 +37,17 @@ It goes to full screen by itself a second after it opens. Made small, it stays s
 | RUN | stays on until tapped again | |
 | WEAPON, MAP, MENU | next weapon, map, menu | |
 
-A saved game gets the name of its level. "Quit" goes to the title. There are sound effects but no music.
+A saved game gets the name of its level. "Quit" goes to the start menu. There are sound effects but no music.
+
+### Deathmatch
+
+Two cars can play against each other. **This has not been tried between cars yet.**
+
+1. Connect both cars to the same Wi-Fi, for example the hotspot of one phone.
+2. In one car choose **HOST DEATHMATCH**. It waits for the other.
+3. In the other choose **JOIN DEATHMATCH** and tap the game when it appears. The game starts by itself.
+
+More about it, and what to do if the game does not appear: [DEATHMATCH.md](DEATHMATCH.md).
 
 ## Build
 
@@ -51,7 +61,8 @@ python build.py car <XX>    # the VBF for a USB stick
 Replace `<XX>` with two capital letters. They must be higher than any you have installed before, or the car refuses the file. Homebrew's
 VBF counts too: both use the same part number. The released file has `CC`. The finished VBF is in `build/car/`.
 
-For an update raise `Version` and `VersionName` in `app.conf`. `--wad DOOM.WAD` builds with your own WAD; do not publish that.
+For an update raise `Version` and `VersionName` in `app.conf`. Settings for your own car only, such as another `PackageID` or `VbfPart` (the part number
+of the VBF), go into `app.local.conf`, which `build.py car` reads on top of `app.conf`. `--wad DOOM.WAD` builds with your own WAD; do not publish that.
 
 ## Tests
 
@@ -60,6 +71,7 @@ pip install unicorn pillow PySide6_Essentials
 python build.py package
 python tests/emulate.py     # the real Doom.exe on an emulated ARM processor: title, new game, shoot, save, quit
 python tests/controls.py    # the touch controls, with several fingers
+python tests/netplay.py     # two games find each other and play, Linux only
 ```
 
 Windows CE, Qt, OpenGL and the HMI are stand-ins in the first one.

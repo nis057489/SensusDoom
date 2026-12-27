@@ -161,6 +161,8 @@ files, next_handle = {}, 100
 props, links, timers, full_asked, drawn, updates = {}, {}, {}, [], {}, 0
 layout = (0, 0, 0, 0, 0, 0, 0)
 sound, sound_end = bytearray(), 0
+sent, bound = {}, []                                         # UDP: {address: packets}, and the ports opened
+ADAPTERS = [("10.0.5.2", "255.255.255.0", "0.0.0.0"), ("192.168.43.17", "255.255.255.0", "192.168.43.1")]
 gl_calls, log = {}, []
 
 
@@ -262,6 +264,20 @@ def on_call(_uc, at, _size, _):
         elif n == "glViewport": drawn["last"] = tuple(arg(i) for i in range(4))
         elif n == "glDrawArrays": drawn["at"] = drawn["last"]
         elif n == "glUniform2fv": drawn["scale"] = struct.unpack("<2f", uc.mem_read(arg(2), 8))
+    # Winsock, and the list of network adapters: 32-bit IP_ADAPTER_INFO, 640 bytes each
+    elif n == "socket": r = 500
+    elif n == "bind": bound.append(struct.unpack(">H", uc.mem_read(arg(1) + 2, 2))[0])
+    elif n == "sendto":
+        a = "%d.%d.%d.%d" % tuple(uc.mem_read(arg(4) + 4, 4)); sent[a] = sent.get(a, 0) + 1; r = arg(2)
+    elif n == "recvfrom": r = -1
+    elif n == "WSAGetLastError": r = 10035
+    elif n == "GetAdaptersInfo":
+        if not arg(0): w32(arg(1), 640 * len(ADAPTERS)); r = 111
+        else:
+            for i, texts in enumerate(ADAPTERS):
+                a = arg(0) + 640 * i
+                w32(a, a + 640 if i + 1 < len(ADAPTERS) else 0)
+                for at, text in zip((0x1B0, 0x1C0, 0x1D8), texts): uc.mem_write(a + at, text.encode() + b"\0")
     # sound
     elif n == "waveOutWrite":
         a, length = u32(arg(1)), u32(arg(1) + 4)
@@ -355,6 +371,7 @@ def place(state):
 
 
 UP, DOWN, LEFT, RIGHT, USE, FIRE, MENU, MAP, WEAPON = 0xAD, 0xAF, 0xAC, 0xAE, 0xA2, 0xA3, 27, 9, 0x5D
+ALONE, HOST, JOIN, BACK_TO = 1001, 1002, 1003, 1004            # src/plat.h, LOBBY_
 TIMER_EVENT = 6                                               # its place in QObject's vtable: metaObject, qt_metacast, qt_metacall, destructor, event, eventFilter, this
 SCRATCH = alloc(256)
 fails = []
@@ -377,6 +394,16 @@ gui.ctx = uc.context_save()
 check("start-up reaches the event loop", run(gui) == "exec")
 try:
     advance(3000)
+    check("the start menu comes, with no picture over it", props["lobby"] == 1 and "at" not in drawn)
+    key(JOIN); advance(2500)
+    check("looking for games asks both networks, and the neighbours on the Wi-Fi", props["lobby"] == 2 and {"255.255.255.255", "10.0.5.255", "192.168.43.255", "192.168.43.1", "192.168.43.254"} <= set(sent))
+    check("but not the car's own neighbours, nor itself", not {"10.0.5.1", "192.168.43.17"} & set(sent))
+    key(BACK_TO); check("back to the menu", props["lobby"] == 1 and not bound)
+    key(HOST); advance(1500)
+    check("hosting waits on port 2342", props["lobby"] == 3 and bound == [2342])
+    key(BACK_TO); advance(1500); check("and can be called off", props["lobby"] == 1)
+    key(ALONE); advance(3000)
+    check("the menu goes away", props["lobby"] == 0)
     shot("1-tile")
     check("on the home screen the picture is below the banner", drawn["at"] == (props["gameX"], 1024 - props["gameY"] - props["gameHeight"], props["gameWidth"], props["gameHeight"]) and props["gameY"] == 499)
     check("it asks for full screen by itself, once", len(full_asked) == 1)
@@ -407,8 +434,10 @@ try:
     check("and goes on in full screen", pictures["9-back"] != pictures["8-b"])
     key(MENU); advance(200)                                     # the menu stands where it was left, on "save game"
     for _ in range(2): key(DOWN)
-    key(FIRE); advance(300); shot("10-quit"); key(FIRE); advance(2500); shot("11-title")
-    check("quit goes to the title", pictures["11-title"] == pictures["1-tile"])
+    key(FIRE); advance(300); shot("10-quit"); key(FIRE); advance(2500)
+    check("quit goes to the start menu", props["lobby"] == 1)
+    key(ALONE); advance(2500); shot("11-title")
+    check("and from there to the title", pictures["11-title"] == pictures["1-tile"])
     check("nothing has failed", not props.get("problem"))
 except (UcError, KeyError) as e:
     fails.append(repr(e))

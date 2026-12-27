@@ -4,7 +4,8 @@
   python build.py package    build/pkg: the app folder as it sits on the unit
   python build.py repo       the same, then packages/ and spappstore.json: what Homebrew installs from
   python build.py car <XX>   the same as package, then build/car: a VBF for a USB stick. XX = version letters,
-                             higher than those of any VBF installed this way before, Homebrew's included
+                             higher than those of any VBF installed this way before, Homebrew's included. What is in
+                             app.local.conf (VbfPart = 8 digits, PackageID, Version) goes before app.conf
 
   --wad <file>               another WAD in place of wad/doom1.wad (not for publishing: only the shareware one may be passed on)
 
@@ -23,6 +24,7 @@ import toolchain  # noqa: E402
 
 SDK, OUT, SRC = (os.path.join(HERE, *p) for p in (("ihu", "openihu"), ("build",), ("src",)))
 CONF = manifest.read_conf(os.path.join(HERE, "app.conf"))
+LOCAL = os.path.join(HERE, "app.local.conf")              # settings for one's own car, on top of those; not in git
 SUMMARY = "Need we say more"
 
 
@@ -51,7 +53,7 @@ def program(wad_name):
     os.makedirs(os.path.join(out, "engine"), exist_ok=True)
     tc = toolchain.Ihu(SDK, out)
     tc.imports("coredll", [os.path.join(SDK, "spec", "coredll.spec"), os.path.join(HERE, "ihu", "coredll.spec")])
-    tc.imports("ws2", [os.path.join(HERE, "ihu", "ws2.spec")])   # Winsock UDP, for deathmatch netplay (engine/net_wince.c)
+    tc.imports("ws2", [os.path.join(HERE, "ihu", "ws2.spec")])   # UDP, for engine/net_wince.c
     tc.cxx_imports("qt", os.path.join(SRC, "qt.imports"))
     tc.cflags.append("-ffile-prefix-map=%s=." % HERE)      # no path of this PC in the program
     libc = ["-I", os.path.join(HERE, "ihu", "libc")]
@@ -62,9 +64,9 @@ def program(wad_name):
     for f in sorted(glob.glob(os.path.join(HERE, "engine", "*.c"))):
         extra = ["-DI_Quit=game_quit"] if os.path.basename(f) == "m_menu.c" else []
         jobs.append((tc.cc + engine + ["-w"] + extra, f, os.path.join(out, "engine", os.path.basename(f)[:-2] + ".o")))
-    for f in ("game.c", "sound.c"):
+    for f in ("game.c", "lobby.c", "sound.c"):
         jobs.append((tc.cc + engine + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
-    for f in ("libc.c", "plat.c", "wave.c", "screen.c", "firewall.c"):
+    for f in ("libc.c", "plat.c", "wave.c", "screen.c", "firewall.c", "lan.c"):
         jobs.append((tc.cc + tc.cflags + ["-Wall"], os.path.join(SRC, f), os.path.join(out, f[:-2] + ".o")))
     names = ['-DDOOM_VERSION=L"%s"' % CONF["VersionName"], '-DDOOM_WAD="%s"' % wad_name]
     for f in ("main.cpp", "shell.cpp"):
@@ -101,8 +103,7 @@ def car(wad, letters):
     subprocess.check_call(toolchain.zig("cc") + ["-O2", "-w", "-o", lzss, os.path.join(HERE, "tools", "lzss.c")])
     shutil.rmtree(out, ignore_errors=True)
     subprocess.check_call([sys.executable, os.path.join(HERE, "tools", "deploy-vbf.py"), "pack", pkg, out, "--lzss", lzss,
-                           "--part", "32218469",  # our car's Gracenote part (nbembedded XC40), not the generic default
-                           "--sw-version", letters, "--app-version", CONF["VersionName"]])
+                           "--sw-version", letters, "--app-version", CONF["VersionName"]] + (["--part", CONF["VbfPart"]] if "VbfPart" in CONF else []))
 
 
 if __name__ == "__main__":
@@ -113,5 +114,7 @@ if __name__ == "__main__":
         del a[i:i + 2]
     if a == ["package"]: package(wad_file)
     elif a == ["repo"]: repo(wad_file)
-    elif len(a) == 2 and a[0] == "car": car(wad_file, a[1])
+    elif len(a) == 2 and a[0] == "car":
+        if os.path.isfile(LOCAL): CONF.update(manifest.read_conf(LOCAL))
+        car(wad_file, a[1])
     else: sys.exit(__doc__)

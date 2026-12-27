@@ -11,42 +11,6 @@ void operator delete(void *, unsigned int) noexcept {}
 
 wchar_t g_base[260];
 
-/* Deathmatch/net command-line, read from \UH<n>\doomdm.txt on a USB stick at
- * start-up (first line, e.g. "-server -deathmatch -nodes 2" on one car and
- * "-connect 192.168.1.5 -deathmatch" on the other). Empty => single player.
- * game.c splits it into doomgeneric's argv. */
-extern "C" char g_netcfg[256];
-char g_netcfg[256];
-
-static void read_netcfg(void)
-{
-  WIN32_FIND_DATAW fd;
-  HANDLE h = FindFirstFileW(L"\\UH*", &fd);
-  if (h == INVALID_HANDLE_VALUE) return;
-  do {
-    wchar_t path[320];
-    wsprintfW(path, L"\\%s\\doomdm.txt", fd.cFileName);
-    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-    if (f != INVALID_HANDLE_VALUE) {
-      BYTE buf[256];
-      DWORD n = 0;
-      if (ReadFile(f, buf, sizeof buf - 1, &n, 0) && n) {
-        unsigned j = 0;
-        for (DWORD i = 0; i < n && j < sizeof g_netcfg - 1; i++) {
-          char c = (char)buf[i];
-          if (c == '\r' || c == '\n') { if (j) break; else continue; }  /* first line only */
-          g_netcfg[j++] = c;
-        }
-        g_netcfg[j] = 0;
-      }
-      CloseHandle(f);
-      FindClose(h);
-      return;
-    }
-  } while (FindNextFileW(h, &fd));
-  FindClose(h);
-}
-
 static QString qs(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
 static void on_qt_message(QtMsgType type, const QMessageLogContext &, const QString &text)
@@ -135,15 +99,7 @@ extern "C" int ihu_main(void)
   DeleteFileW(path);                                       /* one run each: it is on the stick by then */
   ihu_log_to_file(path);
   args_get(&args);
-  read_netcfg();
   ihu_log(L"[view] Doom " DOOM_VERSION L" starting in %s with %d arguments: %s", dir, args.argc - 1, ihu_cmdline ? ihu_cmdline : L"(none)");
-  if (g_netcfg[0]) {
-    wchar_t w[256];
-    int i = 0;
-    for (; g_netcfg[i] && i < 255; i++) w[i] = (wchar_t)(unsigned char)g_netcfg[i];
-    w[i] = 0;
-    ihu_log(L"[view] deathmatch config from stick: %s", w);
-  }
   start_thread(log_thread, 0);
 
   wsprintfW(qdir, L"%sqml", dir);

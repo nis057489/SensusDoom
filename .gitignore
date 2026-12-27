@@ -3,4 +3,4 @@
 __pycache__/
 /packages/
 /spappstore.json
-deathmatch/*.vbf
+/app.local.conf

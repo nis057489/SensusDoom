@@ -546,8 +546,9 @@ void NET_Query_Init(void)
     {
         query_context = NET_NewContext();
         NET_AddModule(query_context, &net_sdl_module);
-        net_sdl_module.InitClient();
     }
+
+    net_sdl_module.InitClient();
 
     free(targets);
     targets = NULL;

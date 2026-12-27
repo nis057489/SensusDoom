@@ -32,12 +32,12 @@
 #include "net_packet.h"
 #include "net_sdl.h"
 #include "z_zone.h"
-#include "plat.h"   // ihu_fw_allow_udp(): open the unit's packet filter for UDP
+#include "plat.h"   // the unit's packet filter and network adapters
 
 // --- minimal Winsock types (the thunks in imports_ws2.h use only builtins) ---
 
 typedef unsigned int wsocket_t;
-struct in_addr { unsigned long s_addr; };
+struct in_addr { unsigned int s_addr; };
 struct sockaddr_in {
     short          sin_family;
     unsigned short sin_port;
@@ -57,42 +57,42 @@ struct wince_hostent {
 #define AF_INET          2
 #define SOCK_DGRAM       2
 #define IPPROTO_UDP      17
-#define INADDR_ANY       0UL
-#define INADDR_NONE      0xffffffffUL
-#define INADDR_BROADCAST 0xffffffffUL
+#define INADDR_ANY       0U
+#define INADDR_NONE      0xffffffffU
+#define INADDR_BROADCAST 0xffffffffU
 #define SOL_SOCKET       0xffff
 #define SO_BROADCAST     0x0020
 #define FIONBIO          0x8004667EL
-#define WSAEWOULDBLOCK   10035
+#define WSAECONNRESET    10054
 #define INVALID_SOCKET   ((wsocket_t)~0u)
 #define DEFAULT_PORT     2342
+#define MAX_ADAPTERS     8
 
 static unsigned short net_htons(unsigned short v)
 {
     return (unsigned short)((v << 8) | (v >> 8));
 }
 
-static unsigned long net_htonl(unsigned long v)
+static unsigned int net_htonl(unsigned int v)
 {
-    return ((v & 0xffUL) << 24) | ((v & 0xff00UL) << 8)
-         | ((v >> 8) & 0xff00UL) | ((v >> 24) & 0xffUL);
+    return (v << 24) | ((v & 0xff00U) << 8) | ((v >> 8) & 0xff00U) | (v >> 24);
 }
 
 // Parse dotted-quad "a.b.c.d" into a network-order address.
 // Returns INADDR_NONE on failure.
-static unsigned long net_inet_addr(const char *s)
+static unsigned int net_inet_addr(const char *s)
 {
-    unsigned long parts[4];
+    unsigned int parts[4];
     int i;
     const char *p = s;
 
     for (i = 0; i < 4; ++i)
     {
-        unsigned long v = 0;
+        unsigned int v = 0;
         int digits = 0;
         while (*p >= '0' && *p <= '9')
         {
-            v = v * 10 + (unsigned long)(*p - '0');
+            v = v * 10 + (unsigned int)(*p - '0');
             ++p; ++digits;
             if (v > 255) return INADDR_NONE;
         }
@@ -111,7 +111,8 @@ static unsigned long net_inet_addr(const char *s)
                    | (parts[2] << 8) | parts[3]);
 }
 
-static boolean initted = false;
+static boolean initted = false;     // there is a socket
+static boolean bound = false;       // and it is on the game's port
 static int port = DEFAULT_PORT;
 static wsocket_t udpsocket = INVALID_SOCKET;
 
@@ -216,7 +217,7 @@ static void NET_WinCE_SetNonBlocking(wsocket_t s)
 
 static void NET_WinCE_EnableBroadcast(wsocket_t s)
 {
-    int on = 1;   // needed to sendto 255.255.255.255 (LAN server discovery)
+    int on = 1;
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *) &on, sizeof on);
 }
 
@@ -241,14 +242,20 @@ static boolean NET_WinCE_InitServer(void)
 {
     struct sockaddr_in sa;
 
-    if (initted)
+    if (bound)
         return true;
-    if (!NET_WinCE_Startup())
-        return false;
 
-    udpsocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (udpsocket == INVALID_SOCKET)
-        I_Error("NET_WinCE_InitServer: Unable to open a socket!");
+    // Looking for games opened a socket on just any port.  A server has to
+    // be on the port where the others look for it.
+
+    if (initted)
+    {
+        closesocket(udpsocket);
+        initted = false;
+    }
+
+    if (!NET_WinCE_InitClient())
+        return false;
 
     memset(&sa, 0, sizeof sa);
     sa.sin_family = AF_INET;
@@ -256,53 +263,110 @@ static boolean NET_WinCE_InitServer(void)
     sa.sin_addr.s_addr = INADDR_ANY;
 
     if (bind(udpsocket, &sa, sizeof sa) != 0)
-        I_Error("NET_WinCE_InitServer: Unable to bind to port %i", port);
+        I_Error("Unable to open UDP port %i for the game (error %i)",
+                port, WSAGetLastError());
 
-    NET_WinCE_SetNonBlocking(udpsocket);
-    NET_WinCE_EnableBroadcast(udpsocket);
-    initted = true;
+    bound = true;
     return true;
+}
+
+static void SendTo(unsigned int ip, const net_packet_t *packet)
+{
+    struct sockaddr_in sa;
+
+    memset(&sa, 0, sizeof sa);
+    sa.sin_family = AF_INET;
+    sa.sin_port = net_htons((unsigned short) port);
+    sa.sin_addr.s_addr = ip;
+    sendto(udpsocket, (const char *) packet->data, (int) packet->len, 0,
+           &sa, sizeof sa);
+}
+
+// The unit has several network adapters, and a packet for 255.255.255.255
+// leaves through one of them only, which need not be the Wi-Fi.  So the
+// broadcast address of each adapter's own network gets one too.
+
+static void SendBroadcast(const net_packet_t *packet)
+{
+    lan_adapter_t lan[MAX_ADAPTERS];
+    int i, n = lan_adapters(lan, MAX_ADAPTERS);
+
+    SendTo(INADDR_BROADCAST, packet);
+
+    for (i = 0; i < n; ++i)
+        SendTo(lan[i].ip | ~lan[i].mask, packet);
+}
+
+// Some phone hotspots do not pass broadcasts from one guest to another.
+// So while looking for games, the addresses next to ours are also asked one
+// by one, a few with each call.  Only on networks with a gateway: that is
+// the hotspot, not the car's own networks.
+
+void NET_WinCE_QueryNeighbours(void)
+{
+    static unsigned int next;
+    lan_adapter_t lan[MAX_ADAPTERS];
+    net_packet_t *packet;
+    int i, k, n = lan_adapters(lan, MAX_ADAPTERS);
+
+    packet = NET_NewPacket(10);
+    NET_WriteInt16(packet, NET_PACKET_TYPE_QUERY);
+
+    for (k = 0; k < 8; ++k)
+    {
+        next = next % 254 + 1;          // the last byte: 1 to 254
+
+        for (i = 0; i < n; ++i)
+        {
+            unsigned int us = net_htonl(lan[i].ip);
+            unsigned int mask = net_htonl(lan[i].mask);
+            unsigned int ip = (us & 0xffffff00U) | next;
+
+            if (lan[i].gateway != 0 && ip != us && ((ip ^ us) & mask) == 0
+             && (ip | mask) != INADDR_BROADCAST && (ip & ~mask) != 0)
+                SendTo(net_htonl(ip), packet);
+        }
+    }
+
+    NET_FreePacket(packet);
 }
 
 static void NET_WinCE_SendPacket(net_addr_t *addr, net_packet_t *packet)
 {
-    struct sockaddr_in bcast;
     struct sockaddr_in *sa;
 
     if (addr == &net_broadcast_addr)
     {
-        // LAN server discovery: send to 255.255.255.255 on the game port.
-        memset(&bcast, 0, sizeof bcast);
-        bcast.sin_family = AF_INET;
-        bcast.sin_port = net_htons((unsigned short) port);
-        bcast.sin_addr.s_addr = INADDR_BROADCAST;
-        sa = &bcast;
-    }
-    else
-    {
-        sa = (struct sockaddr_in *) addr->handle;
+        SendBroadcast(packet);
+        return;
     }
 
-    if (sendto(udpsocket, (const char *) packet->data, (int) packet->len, 0,
-               sa, sizeof *sa) < 0)
-    {
-        // Transient UDP errors (e.g. ICMP port-unreachable) must not kill
-        // the game; the protocol retransmits.
-    }
+    // Errors do not matter here: the protocol sends again what got lost.
+
+    sa = (struct sockaddr_in *) addr->handle;
+    sendto(udpsocket, (const char *) packet->data, (int) packet->len, 0,
+           sa, sizeof *sa);
 }
 
 static boolean NET_WinCE_RecvPacket(net_addr_t **addr, net_packet_t **packet)
 {
     static unsigned char buf[1500];
     struct sockaddr_in from;
-    int fromlen = sizeof from;
-    int result;
+    int fromlen, result, tries = 0;
 
-    result = recvfrom(udpsocket, (char *) buf, sizeof buf, 0,
-                      &from, &fromlen);
+    // Winsock reports here that an earlier packet found nobody at its port.
+    // What others have sent comes behind that.
+
+    do
+    {
+        fromlen = sizeof from;
+        result = recvfrom(udpsocket, (char *) buf, sizeof buf, 0,
+                          &from, &fromlen);
+    } while (result < 0 && WSAGetLastError() == WSAECONNRESET
+             && ++tries < 300);
 
     if (result < 0)
-        return false;   // WSAEWOULDBLOCK (no data) or a transient error
+        return false;
 
     *packet = NET_NewPacket(result);
     memcpy((*packet)->data, buf, result);
@@ -315,7 +379,7 @@ static void NET_WinCE_AddrToString(net_addr_t *addr, char *buffer,
                                    int buffer_len)
 {
     struct sockaddr_in *sa = (struct sockaddr_in *) addr->handle;
-    unsigned long host = net_htonl(sa->sin_addr.s_addr);
+    unsigned int host = net_htonl(sa->sin_addr.s_addr);
     unsigned short pt = net_htons(sa->sin_port);
 
     M_snprintf(buffer, buffer_len, "%i.%i.%i.%i",
@@ -336,7 +400,7 @@ static net_addr_t *NET_WinCE_ResolveAddress(char *address)
     char *hostname;
     int addr_port = port;
     char *colon;
-    unsigned long ip;
+    unsigned int ip;
 
     colon = strchr(address, ':');
     if (colon != NULL)

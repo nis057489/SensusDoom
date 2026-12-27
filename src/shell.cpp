@@ -83,7 +83,7 @@ public:
   QQuickView *const view;
 
   DoomShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
-    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), last(), mpLast(-2) {}
+    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), last(), lobbySeen(0) {}
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override
@@ -193,7 +193,8 @@ public:
       x += (l.width - w) / 2;
     }
     if (w < 0 || h < 0) w = h = 0;
-    screen_place(x, y, w, h);
+    if (lobby_state() == LOBBY_OFF) screen_place(x, y, w, h);
+    else screen_place(0, 0, 0, 0);                     /* the picture would cover the start menu */
     game_place(full ? GAME_FULL : tile ? GAME_TILE : GAME_HIDDEN);
     if (!root) return;
     const struct { const char *name; int value; } set[] = {
@@ -221,31 +222,30 @@ protected:
   }
 
 private:
+  /* the start menu (lobby.c) has changed: the QML shows it */
+  void showLobby()
+  {
+    lobbySeen = lobby_changes();
+    QObject *root = reinterpret_cast<QObject *>(view->rootObject());
+    if (!root) return;
+    wchar_t w[600];
+    int n = 0;
+    const char *s;
+    for (int i = 0; (s = lobby_game(i)); i++) {        /* one line each, the free places too */
+      if (i) w[n++] = '\n';
+      for (; *s && n < 590; s++) w[n++] = (wchar_t)(unsigned char)*s;
+    }
+    root->setProperty("lobbyGames", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+    for (n = 0, s = lobby_get_note(); *s && n < 590; s++) w[n++] = (wchar_t)(unsigned char)*s;
+    root->setProperty("lobbyNote", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+    root->setProperty("lobby", QVariant(lobby_state()));
+    place(root, last);
+  }
+
   /* fifty times a second: a new picture of the game is reason to draw the window again */
   void onBeat()
   {
-    /* drive the pre-game multiplayer menu (game.c lobby) -> QML properties */
-    {
-      int st = mp_get_state();
-      if (st != mpLast) {
-        mpLast = st;
-        QObject *root = reinterpret_cast<QObject *>(view->rootObject());
-        if (root) {
-          root->setProperty("mpState", QVariant(st));
-          if (st == 2) {                               /* server list ready: join the names with newlines */
-            wchar_t buf[1024];
-            int p = 0, n = mp_get_count(), i, j;
-            for (i = 0; i < n && p < 1000; i++) {
-              const char *nm = mp_get_name(i);
-              for (j = 0; nm[j] && p < 1000; j++) buf[p++] = (wchar_t)(unsigned char)nm[j];
-              if (p < 1023) buf[p++] = L'\n';
-            }
-            buf[p] = 0;
-            root->setProperty("mpServers", QVariant(QString::fromWCharArray((const ushort_t *)buf, p)));
-          }
-        }
-      }
-    }
+    if (lobbySeen != lobby_changes()) showLobby();
     if (plat_has_failed && !told) {
       told = true;
       screen_place(0, 0, 0, 0);
@@ -291,7 +291,7 @@ private:
   bool told, asked;
   int described;                                       /* the tile: 0 to be given, 1 name and picture, 2 empty */
   SystemUI_LayoutInfo last;
-  int mpLast;                                          /* last multiplayer-lobby state pushed to the QML */
+  unsigned lobbySeen;                                  /* lobby_changes() when the QML was last told */
 };
 
 static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void **a)

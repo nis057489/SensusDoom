@@ -37,6 +37,7 @@
 #include "deh_main.h"
 
 #include "d_loop.h"
+#include "plat.h"
 
 ticcmd_t *netcmds;
 
@@ -216,8 +217,18 @@ void D_ConnectNetGame(void)
 {
     net_connect_data_t connect_data;
 
-    InitConnectData(&connect_data);
-    netgame = D_InitNetGame(&connect_data);
+    // The start menu puts what the player chose on the command line.  If
+    // a net game was chosen and does not come about, it asks again.
+
+    do
+    {
+        lobby_choose();
+        deathmatch = M_CheckParm("-deathmatch") > 0;
+        InitConnectData(&connect_data);
+        netgame = D_InitNetGame(&connect_data);
+    } while (deathmatch && !netgame);
+
+    lobby_done();
 
     //!
     // @category net
