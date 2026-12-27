@@ -1,3 +1,0 @@
-LIBRARY Qt5Qml.dll
-EXPORTS
-  ?addImportPath@QQmlEngine@@QAAXABVQString@@@Z DATA
